@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Resend } from "resend";
+
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { name, email, message } = body;
 
-    // Basic validation
+    // Validation
     if (!name || !email || !message) {
       return NextResponse.json(
         { error: "Missing required fields" },
@@ -20,21 +23,41 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // In production you would:
-    // - Send email via Resend / SendGrid / AWS SES
-    // - Store in a database
-    // - Trigger a webhook / Slack notification
-    // For this portfolio demo we simply log and return success.
+    // Check if API key exists
+    if (!process.env.RESEND_API_KEY) {
+      console.error("RESEND_API_KEY is missing");
+      return NextResponse.json(
+        { error: "Email service is not configured" },
+        { status: 500 }
+      );
+    }
 
-    console.log("New contact form submission:", {
-      name,
-      email,
-      message: message.slice(0, 100) + (message.length > 100 ? "..." : ""),
-      timestamp: new Date().toISOString(),
+    // Send the email
+    const { error } = await resend.emails.send({
+      from: "Portfolio Contact <onboarding@resend.dev>", // Change this later after verifying your domain
+      to: ["lyonephraim9@gmail.com"], // ← PUT YOUR REAL EMAIL HERE
+      replyTo: email,
+      subject: `New message from ${name} – Portfolio Contact`,
+      html: `
+        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #4f46e5;">New Contact Form Submission</h2>
+          <p><strong>Name:</strong> ${name}</p>
+          <p><strong>Email:</strong> ${email}</p>
+          <p><strong>Message:</strong></p>
+          <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin-top: 8px;">
+            ${message.replace(/\n/g, "<br>")}
+          </div>
+        </div>
+      `,
     });
 
-    // Simulate a short delay (like a real email send)
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    if (error) {
+      console.error("Resend error:", error);
+      return NextResponse.json(
+        { error: "Failed to send email" },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
